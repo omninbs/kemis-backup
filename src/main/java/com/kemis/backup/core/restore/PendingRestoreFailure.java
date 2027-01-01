@@ -53,6 +53,6 @@ public final class PendingRestoreFailure {
     private static Path file(MinecraftServer server) {
         String world = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(Utilities.getLevelName(server).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return server.getServerDirectory().resolve(".kemis-backup-restore-failure-" + world);
+        return Utilities.getServerDirectory(server).resolve(".kemis-backup-restore-failure-" + world);
     }
 }

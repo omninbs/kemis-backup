@@ -39,7 +39,7 @@ public record ExecutableBackup(MinecraftServer server,
     public Void call() throws Exception {
         boolean backupSucceeded = false;
         try {
-            Path backupRoot = Utilities.getBackupRootPath(config.get(), server.getServerDirectory());
+            Path backupRoot = Utilities.getBackupRootPath(config.get(), Utilities.getServerDirectory(server));
             announceToAll("Saving server...", KemiLogger.Status.WARNING);
             if (!saveOnServerThread("Server save", true)) {
                 announceToAll("Server shutting down - skipping save phase.", KemiLogger.Status.WARNING);
@@ -52,7 +52,7 @@ public record ExecutableBackup(MinecraftServer server,
                     backupRoot, world, startDate, playerName(), comment, config.get().compression);
             log.info("Committed snapshot {} with {} files", snapshot.metadata().path().getFileName(), snapshot.files().size());
 
-            new Cleanup(source, server.getServerDirectory()).call();
+            new Cleanup(source, Utilities.getServerDirectory(server)).call();
 
             backupSucceeded = true;
 

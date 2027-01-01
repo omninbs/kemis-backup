@@ -19,7 +19,7 @@ public final class SnapshotSelector {
 
     public static Result resolve(List<SnapshotMetadata> snapshots, String selector) {
         if (selector.equals("latest")) {
-            return snapshots.isEmpty() ? Result.missing() : Result.found(snapshots.getLast());
+            return snapshots.isEmpty() ? Result.missing() : Result.found(snapshots.get(snapshots.size() - 1));
         }
         List<SnapshotMetadata> exact = snapshots.stream()
                 .filter(snapshot -> snapshot.path().getFileName().toString().equals(selector)
@@ -39,6 +39,6 @@ public final class SnapshotSelector {
 
     private static Result unique(List<SnapshotMetadata> matches) {
         if (matches.isEmpty()) return Result.missing();
-        return matches.size() == 1 ? Result.found(matches.getFirst()) : Result.ambiguous();
+        return matches.size() == 1 ? Result.found(matches.get(0)) : Result.ambiguous();
     }
 }

@@ -3,13 +3,13 @@ package com.kemis.backup.commands.manage;
 import com.kemis.backup.KemiConfig;
 import com.kemis.backup.KemiConfigStore;
 import com.kemis.backup.KemiLogger;
+import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.UuidArgument;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.NameAndId;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -22,29 +22,27 @@ public class WhitelistCommand {
     public static LiteralArgumentBuilder<CommandSourceStack> register() {
         return Commands.literal("whitelist")
                 .then(Commands.literal("add")
-                        .then(Commands.argument("uuid", UuidArgument.uuid())
+                        .then(Commands.argument("uuid", argument(UuidArgument.class, "uuid"))
                                 .executes(ctx -> {
                                     CommandSourceStack source = ctx.getSource();
                                     UUID uuid = UuidArgument.getUuid(ctx, "uuid");
-                                    String cachedName = source.getServer().services().nameToIdCache().get(uuid)
-                                            .map(NameAndId::name).orElse(null);
+                                    String cachedName = cachedName(source.getServer(), uuid);
                                     return executeAdd(source, uuid, cachedName);
                                 }))
-                        .then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("player", argument(EntityArgument.class, "player"))
                                 .executes(ctx -> {
                                     ServerPlayer player = EntityArgument.getPlayer(ctx, "player");
                                     return executeAdd(ctx.getSource(), player.getUUID(), player.getScoreboardName());
                                 })))
                 .then(Commands.literal("remove")
-                        .then(Commands.argument("uuid", UuidArgument.uuid())
+                        .then(Commands.argument("uuid", argument(UuidArgument.class, "uuid"))
                                 .executes(ctx -> {
                                     CommandSourceStack source = ctx.getSource();
                                     UUID uuid = UuidArgument.getUuid(ctx, "uuid");
-                                    String cachedName = source.getServer().services().nameToIdCache().get(uuid)
-                                            .map(NameAndId::name).orElse(null);
+                                    String cachedName = cachedName(source.getServer(), uuid);
                                     return executeRemove(source, uuid, cachedName);
                                 }))
-                        .then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("player", argument(EntityArgument.class, "player"))
                                 .executes(ctx -> {
                                     ServerPlayer player = EntityArgument.getPlayer(ctx, "player");
                                     return executeRemove(ctx.getSource(), player.getUUID(), player.getScoreboardName());
@@ -52,6 +50,30 @@ public class WhitelistCommand {
                 .then(Commands.literal("list")
                         .executes(ctx -> executeList(ctx.getSource())))
                 .executes(ctx -> help(ctx.getSource()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> ArgumentType<T> argument(Class<?> owner, String factory) {
+        try {
+            return (ArgumentType<T>) owner.getMethod(factory).invoke(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not create " + factory + " command argument", e);
+        }
+    }
+
+    private static String cachedName(net.minecraft.server.MinecraftServer server, UUID uuid) {
+        try {
+            Object services = server.getClass().getMethod("services").invoke(server);
+            Object cache = services.getClass().getMethod("nameToIdCache").invoke(services);
+            Object nameAndId = cache.getClass().getMethod("get", UUID.class).invoke(cache, uuid);
+            if (!(nameAndId instanceof java.util.Optional<?> value)) return null;
+            Object entry = value.orElse(null);
+            return entry == null ? null : (String) entry.getClass().getMethod("name").invoke(entry);
+        } catch (NoSuchMethodException e) {
+            return null;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not read cached player name", e);
+        }
     }
 
     private static int help(CommandSourceStack s) {

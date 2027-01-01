@@ -38,7 +38,7 @@ public final class RestoreHelper {
     }
 
     public static List<SnapshotMetadata> getAvailableBackups(MinecraftServer server) {
-        Path root = Utilities.getBackupRootPath(KemiConfigStore.INSTANCE.get(), server.getServerDirectory());
+        Path root = Utilities.getBackupRootPath(KemiConfigStore.INSTANCE.get(), Utilities.getServerDirectory(server));
         try {
             return SnapshotStore.list(root, Utilities.getLevelName(server));
         } catch (java.io.IOException e) {

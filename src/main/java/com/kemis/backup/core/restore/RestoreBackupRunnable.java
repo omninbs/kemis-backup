@@ -35,7 +35,7 @@ public class RestoreBackupRunnable implements Runnable {
 
             // === STEP 1: decompress next to the world (same volume) ===
             try {
-                tempWorld = Files.createTempDirectory(server.getServerDirectory().toAbsolutePath(), "kemis_backup_restore_");
+                tempWorld = Files.createTempDirectory(Utilities.getServerDirectory(server).toAbsolutePath(), "kemis_backup_restore_");
             } catch (IOException e) {
                 log.error("Failed to create temp dir", e);
                 fail("Could not create a temporary directory - restore cancelled.");
@@ -45,7 +45,7 @@ public class RestoreBackupRunnable implements Runnable {
 
             try {
                 var selectedSnapshot = ctx.snapshot();
-                Path backupRoot = Utilities.getBackupRootPath(config.get(), server.getServerDirectory());
+                Path backupRoot = Utilities.getBackupRootPath(config.get(), Utilities.getServerDirectory(server));
                 SnapshotStore.withSnapshot(backupRoot, selectedSnapshot, snapshot -> {
                     SnapshotStore.restore(backupRoot, snapshot, extracted);
                     return null;

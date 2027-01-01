@@ -47,7 +47,7 @@ public final class FileSuggestionProvider implements SuggestionProvider<CommandS
         }
 
         if ("latest".startsWith(remaining) && !files.isEmpty()) {
-            var latest = files.getLast();
+            var latest = files.get(files.size() - 1);
             builder.suggest("latest", new LiteralMessage(
                     BackupFileName.selector(latest.time().toLocalDate(), latest.sequence(),
                             latest.player(), latest.comment(), latest.path().getFileName().toString())));

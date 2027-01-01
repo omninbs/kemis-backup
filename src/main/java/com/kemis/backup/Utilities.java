@@ -1,9 +1,7 @@
 package com.kemis.backup;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.level.storage.LevelStorageSource;
 import org.jetbrains.annotations.NotNull;
-import com.kemis.backup.mixin.MinecraftServerSessionAccessor;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -14,16 +12,17 @@ public class Utilities {
         new KemiLogger().broadcast(server, status, message);
     }
 
-    public static LevelStorageSource.LevelStorageAccess getSession(MinecraftServer server) {
-        return ((MinecraftServerSessionAccessor) server).getSession();
+    public static Path getServerDirectory(MinecraftServer server) {
+        Object directory = server.getServerDirectory();
+        return directory instanceof Path path ? path : ((java.io.File) directory).toPath();
     }
 
     public static String getLevelName(MinecraftServer server) {
-        return getSession(server).getLevelDirectory().directoryName();
+        return getWorldFolder(server).getFileName().toString();
     }
 
     public static Path getWorldFolder(MinecraftServer server) {
-        return getSession(server).getLevelDirectory().path();
+        return server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
     }
 
     public static void deleteDirectory(Path path) throws IOException {

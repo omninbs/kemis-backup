@@ -43,7 +43,7 @@ public final class DeleteCommand {
 
     private static int delete(CommandSourceStack source, String fileName) {
         LOG.sendWarning(source, "Deleting snapshot...");
-        Path root = Utilities.getBackupRootPath(KemiConfigStore.INSTANCE.get(), source.getServer().getServerDirectory());
+        Path root = Utilities.getBackupRootPath(KemiConfigStore.INSTANCE.get(), Utilities.getServerDirectory(source.getServer()));
         SnapshotSelector.Result selection = SnapshotSelector.resolve(
                 RestoreHelper.getAvailableBackups(source.getServer()), fileName);
         if (selection.status() == SnapshotSelector.Status.AMBIGUOUS) {
