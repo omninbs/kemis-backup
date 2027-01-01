@@ -9,7 +9,6 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
-import com.kemis.backup.core.BackupFileName;
 import com.kemis.backup.Utilities;
 import com.kemis.backup.core.store.SnapshotStore.SnapshotMetadata;
 import com.kemis.backup.core.restore.RestoreHelper;
@@ -32,25 +31,21 @@ public final class FileSuggestionProvider implements SuggestionProvider<CommandS
     }
 
     private static CompletableFuture<Suggestions> suggest(MinecraftServer server, boolean sentByPlayer, SuggestionsBuilder builder) {
-        String remaining = builder.getRemaining();
-        String prefix = remaining.startsWith("\"") ? remaining.substring(1) : remaining;
+        String prefix = builder.getRemaining();
         var files = RestoreHelper.getAvailableBackups(server);
 
         for (SnapshotMetadata file : files) {
-            String formatted = BackupFileName.selector(file.time().toLocalDate(), file.sequence(),
-                    file.player(), file.comment(), file.path().getFileName().toString());
-            String suggestion = "\"" + formatted + "\"";
+            String formatted = file.selector();
             if (formatted.startsWith(prefix)) {
-                if (sentByPlayer) builder.suggest(suggestion, new LiteralMessage("Backup by " + Objects.requireNonNullElse(file.player(), "server")));
-                else builder.suggest(suggestion);
+                if (sentByPlayer) builder.suggest(formatted, new LiteralMessage("Backup by " + Objects.requireNonNullElse(file.name().player(), "server")));
+                else builder.suggest(formatted);
             }
         }
 
-        if ("latest".startsWith(remaining) && !files.isEmpty()) {
+        if ("latest".startsWith(prefix) && !files.isEmpty()) {
             var latest = files.get(files.size() - 1);
             builder.suggest("latest", new LiteralMessage(
-                    BackupFileName.selector(latest.time().toLocalDate(), latest.sequence(),
-                            latest.player(), latest.comment(), latest.path().getFileName().toString())));
+                    latest.selector()));
         }
         return builder.buildFuture();
     }

@@ -49,7 +49,7 @@ public class WhitelistCommand {
                                 })))
                 .then(Commands.literal("list")
                         .executes(ctx -> executeList(ctx.getSource())))
-                .executes(ctx -> help(ctx.getSource()));
+                .executes(ctx -> executeList(ctx.getSource()));
     }
 
     @SuppressWarnings("unchecked")
@@ -76,11 +76,6 @@ public class WhitelistCommand {
         }
     }
 
-    private static int help(CommandSourceStack s) {
-        log.sendInfo(s, "Commands: add <player|uuid>, remove <player|uuid>, list");
-        return 1;
-    }
-
     private static int executeList(CommandSourceStack s) {
         var entries = config.get().playerWhitelist;
         MutableComponent message = Component.literal("Whitelisted players:");
@@ -97,11 +92,10 @@ public class WhitelistCommand {
 
     private static int executeAdd(CommandSourceStack source, UUID uuid, String playerName) {
         KemiConfig cfg = config.get();
-        boolean added = cfg.whitelist(uuid, playerName);
-        KemiConfig.WhitelistedPlayer entry = cfg.playerWhitelist.stream()
-                .filter(player -> uuid.toString().equals(player.uuid)).findFirst().orElseThrow();
+        KemiConfig.WhitelistChange change = cfg.whitelist(uuid, playerName);
+        KemiConfig.WhitelistedPlayer entry = change.player();
         config.save();
-        if (!added) {
+        if (!change.added()) {
             log.sendInfo(source, "{} is already whitelisted.", entry.label());
             return 1;
         }
@@ -113,17 +107,15 @@ public class WhitelistCommand {
 
     private static int executeRemove(CommandSourceStack source, UUID uuid, String playerName) {
         KemiConfig cfg = config.get();
-        KemiConfig.WhitelistedPlayer removed = cfg.playerWhitelist.stream()
-                .filter(player -> uuid.toString().equals(player.uuid)).findFirst()
-                .orElseGet(() -> new KemiConfig.WhitelistedPlayer(uuid, playerName));
-        String label = removed.label();
-        if (!cfg.unwhitelist(uuid)) {
+        var removed = cfg.unwhitelist(uuid);
+        if (removed.isEmpty()) {
+            String label = new KemiConfig.WhitelistedPlayer(uuid, playerName).label();
             log.sendInfo(source, "{} was not whitelisted.", label);
             return 1;
         }
         config.save();
         refreshCommands(source, uuid);
-        log.sendSuccess(source, Component.literal("Removed ").append(removed.component())
+        log.sendSuccess(source, Component.literal("Removed ").append(removed.get().component())
                 .append(" from whitelist."));
         return 1;
     }

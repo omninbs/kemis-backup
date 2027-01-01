@@ -11,12 +11,14 @@ public final class CommandOperations {
 
     private CommandOperations() {}
 
+    /** Claims an operation or sends the shared busy response to the source. */
     public static boolean begin(CommandSourceStack source, Globals.Operation operation) {
         if (Globals.INSTANCE.begin(operation)) return true;
         denyBusy(source);
         return false;
     }
 
+    /** Sends the standard refusal for an already active operation. */
     public static void denyBusy(CommandSourceStack source) {
         LOG.sendDenied(source, BUSY_MESSAGE);
     }

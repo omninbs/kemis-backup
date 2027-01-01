@@ -2,56 +2,60 @@ package com.kemis.backup;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
-/** Persistent configuration model for Kemi; owns its defaults and invariants. */
+/** Persistent configuration model that owns defaults and value normalization. */
 public class KemiConfig {
     public static final String DEFAULT_PATH = "kemis-backups/";
     public String path = DEFAULT_PATH;
-    public List<String> fileBlacklist = new ArrayList<>();
     public int backupsToKeep = 5;
-    public long maxAge = 0;
-    public long maxSize = 0;
     public int compression = 4;
     public int permissionLevel = 4;
     public List<WhitelistedPlayer> playerWhitelist = new ArrayList<>();
 
-    /** Returns whether the player UUID is explicitly whitelisted. */
-    public boolean isWhitelisted(UUID uuid) {
-        return uuid != null && playerWhitelist.stream().anyMatch(player -> uuid.toString().equals(player.uuid));
+    /** Finds the entry owned by a UUID, if it is whitelisted. */
+    public Optional<WhitelistedPlayer> findWhitelisted(UUID uuid) {
+        if (uuid == null) return Optional.empty();
+        String id = uuid.toString();
+        return playerWhitelist.stream().filter(player -> id.equals(player.uuid)).findFirst();
     }
 
+    /** Returns whether the player UUID is explicitly whitelisted. */
+    public boolean isWhitelisted(UUID uuid) { return findWhitelisted(uuid).isPresent(); }
+
+    /** Describes the entry affected by a whitelist change. */
+    public record WhitelistChange(boolean added, WhitelistedPlayer player) {}
+
     /** Adds a player or refreshes the saved name for an existing UUID. */
-    public boolean whitelist(UUID uuid, String name) {
-        if (uuid == null) return false;
-        for (int i = 0; i < playerWhitelist.size(); i++) {
-            WhitelistedPlayer player = playerWhitelist.get(i);
-            if (!uuid.toString().equals(player.uuid)) continue;
-            player.cacheName(name);
-            return false;
+    public WhitelistChange whitelist(UUID uuid, String name) {
+        Optional<WhitelistedPlayer> existing = findWhitelisted(uuid);
+        if (existing.isPresent()) {
+            existing.get().cacheName(name);
+            return new WhitelistChange(false, existing.get());
         }
-        playerWhitelist.add(new WhitelistedPlayer(uuid, name));
-        return true;
+        if (uuid == null) return new WhitelistChange(false, null);
+        WhitelistedPlayer added = new WhitelistedPlayer(uuid, name);
+        playerWhitelist.add(added);
+        return new WhitelistChange(true, added);
     }
 
     /** Updates the display cache for an already-whitelisted UUID. */
     public boolean cacheName(UUID uuid, String name) {
-        if (uuid == null || name == null || name.isBlank()) return false;
-        for (WhitelistedPlayer player : playerWhitelist) {
-            if (uuid.toString().equals(player.uuid)) return player.cacheName(name);
-        }
-        return false;
+        return findWhitelisted(uuid).map(player -> player.cacheName(name)).orElse(false);
     }
 
-    /** Removes a player by UUID. */
-    public boolean unwhitelist(UUID uuid) {
-        return uuid != null && playerWhitelist.removeIf(player -> uuid.toString().equals(player.uuid));
+    /** Removes a player by UUID and returns the removed entry. */
+    public Optional<WhitelistedPlayer> unwhitelist(UUID uuid) {
+        Optional<WhitelistedPlayer> existing = findWhitelisted(uuid);
+        existing.ifPresent(playerWhitelist::remove);
+        return existing;
     }
 
-    /** Stores the authoritative UUID and an optional cached name for display only. */
+    /** Stores a UUID and an optional display-only name cache. */
     public static class WhitelistedPlayer {
         public String uuid;
         public String cachedName;
@@ -60,12 +64,13 @@ public class KemiConfig {
 
         public WhitelistedPlayer(UUID uuid, String cachedName) {
             this.uuid = uuid.toString();
-            this.cachedName = cachedName == null || cachedName.isBlank() ? null : cachedName;
+            this.cachedName = normalizeName(cachedName);
         }
 
         private boolean cacheName(String name) {
-            if (name == null || name.isBlank() || name.equals(cachedName)) return false;
-            cachedName = name;
+            String normalized = normalizeName(name);
+            if (normalized == null || normalized.equals(cachedName)) return false;
+            cachedName = normalized;
             return true;
         }
 
@@ -81,9 +86,13 @@ public class KemiConfig {
             return Component.literal(displayName())
                     .append(Component.literal(" (" + uuid + ")").withStyle(ChatFormatting.GRAY));
         }
+
+        private static String normalizeName(String name) {
+            return name == null || name.isBlank() ? null : name;
+        }
     }
 
-    /** Enforces the configuration invariants, repairing invalid values and describing each repair. */
+    /** Enforces configuration invariants and returns descriptions of repairs made. */
     public List<String> normalize() {
         List<String> notes = new ArrayList<>();
         if (path == null || path.isBlank()) {
@@ -94,14 +103,6 @@ public class KemiConfig {
             backupsToKeep = 0;
             notes.add("backupsToKeep was negative; disabled");
         }
-        if (maxAge < 0) {
-            maxAge = 0;
-            notes.add("maxAge was negative; disabled");
-        }
-        if (maxSize < 0) {
-            maxSize = 0;
-            notes.add("maxSize was negative; disabled");
-        }
         if (compression < 0 || compression > 9) {
             compression = Math.max(0, Math.min(9, compression));
             notes.add("compression was out of range 0..9; reset to " + compression);
@@ -110,7 +111,6 @@ public class KemiConfig {
             permissionLevel = 4;
             notes.add("permissionLevel was out of range 0..4; reset to 4 (most restrictive)");
         }
-        fileBlacklist = cleanList(fileBlacklist, "fileBlacklist", notes);
         if (playerWhitelist == null) {
             playerWhitelist = new ArrayList<>();
             notes.add("playerWhitelist was missing; reset to empty");
@@ -139,27 +139,10 @@ public class KemiConfig {
                 dropped++;
                 continue;
             }
-            player.cachedName = player.cachedName == null || player.cachedName.isBlank() ? null : player.cachedName;
+            player.cachedName = WhitelistedPlayer.normalizeName(player.cachedName);
             cleaned.add(player);
         }
         if (dropped > 0) notes.add("playerWhitelist dropped " + dropped + " invalid or duplicate entries");
         return cleaned;
     }
-
-    private static List<String> cleanList(List<String> values, String name, List<String> notes) {
-        if (values == null) {
-            notes.add(name + " was missing; reset to empty");
-            return new ArrayList<>();
-        }
-        List<String> cleaned = new ArrayList<>(values.size());
-        for (String value : values) {
-            if (value != null) cleaned.add(value);
-        }
-        if (cleaned.size() != values.size()) {
-            notes.add(name + " contained null entries; removed");
-            return cleaned;
-        }
-        return values;
-    }
-
 }

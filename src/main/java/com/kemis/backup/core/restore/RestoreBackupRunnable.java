@@ -1,6 +1,8 @@
 package com.kemis.backup.core.restore;
 
-import com.kemis.backup.*;
+import com.kemis.backup.Globals;
+import com.kemis.backup.KemiLogger;
+import com.kemis.backup.Utilities;
 import com.kemis.backup.client.ClientRestoreSupport;
 import com.kemis.backup.core.store.SnapshotStore;
 import net.fabricmc.api.EnvType;
@@ -10,10 +12,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/** Restores a verified snapshot through a temporary world and rollback-capable swap. */
 public class RestoreBackupRunnable implements Runnable {
     private final static KemiLogger log = new KemiLogger();
-    private final static KemiConfigStore config = KemiConfigStore.INSTANCE;
-
     private final RestoreContext ctx;
 
     public RestoreBackupRunnable(RestoreContext ctx) { this.ctx = ctx; }
@@ -27,13 +28,9 @@ public class RestoreBackupRunnable implements Runnable {
 
         try {
             final Path worldFile = Utilities.getWorldFolder(server);
-            if (worldFile == null) {
-                fail("Could not resolve the world folder - restore cancelled.");
-                return;
-            }
-            worldName = Utilities.getLevelName(server);
+            worldName = worldFile.getFileName().toString();
 
-            // === STEP 1: decompress next to the world (same volume) ===
+            // Prepare the complete restored world beside the active world.
             try {
                 tempWorld = Files.createTempDirectory(Utilities.getServerDirectory(server).toAbsolutePath(), "kemis_backup_restore_");
             } catch (IOException e) {
@@ -44,12 +41,8 @@ public class RestoreBackupRunnable implements Runnable {
             final Path extracted = tempWorld;
 
             try {
-                var selectedSnapshot = ctx.snapshot();
-                Path backupRoot = Utilities.getBackupRootPath(config.get(), Utilities.getServerDirectory(server));
-                SnapshotStore.withSnapshot(backupRoot, selectedSnapshot, snapshot -> {
-                    SnapshotStore.restore(backupRoot, snapshot, extracted);
-                    return null;
-                });
+                Path backupRoot = Utilities.getBackupRootPath(server);
+                SnapshotStore.restore(backupRoot, ctx.snapshot(), extracted);
             } catch (IOException e) {
                 log.error("Failed to restore snapshot", e);
                 fail("Failed to restore the snapshot - your world was not touched.");
@@ -57,7 +50,7 @@ public class RestoreBackupRunnable implements Runnable {
             }
             log.info("Snapshot restore data prepared.");
 
-            // === STEP 3: the extracted world must be complete before anything is replaced ===
+            // Do not stop or replace the running world until extraction is complete.
             if (Files.notExists(extracted.resolve("level.dat"))) {
                 log.error("Restore aborted: extracted backup has no level.dat");
                 fail("The backup does not contain a complete world (level.dat is missing) - restore cancelled.");
@@ -115,22 +108,17 @@ public class RestoreBackupRunnable implements Runnable {
                 Files.move(extracted, worldFile);
             } catch (IOException e) {
                 log.error("Failed to install the restored world - rolling back", e);
-                fail("Could not install the restored world. The previous world has been restored.");
-                rollback(displacedWorld, worldFile);
+                failRollback("Could not install the restored world", displacedWorld, worldFile);
                 return;
             }
             if (Files.notExists(worldFile.resolve("level.dat"))) {
                 log.error("Installed world has no level.dat - rolling back");
-                fail("The restored world is incomplete. The previous world has been restored.");
-                try { Utilities.deleteDirectory(worldFile); } catch (IOException ignored) {}
-                rollback(displacedWorld, worldFile);
+                failRollback("The restored world is incomplete", displacedWorld, worldFile);
                 return;
             }
             try { Utilities.deleteDirectory(displacedWorld); } catch (IOException e) { log.warn("Could not remove old world copy {}", displacedWorld, e); }
             log.info("World replaced.");
             log.info("Restore complete.");
-
-            log.info("Done!");
         } finally {
             Globals.INSTANCE.finish(Globals.Operation.RESTORE);
             // The temp world is only left behind when the swap did not happen; never leak it.
@@ -170,12 +158,15 @@ public class RestoreBackupRunnable implements Runnable {
         return true;
     }
 
-    private void rollback(Path displacedWorld, Path worldFile) {
+    private void failRollback(String reason, Path displacedWorld, Path worldFile) {
         try {
+            if (Files.exists(worldFile)) Utilities.deleteDirectory(worldFile);
             Files.move(displacedWorld, worldFile);
             log.info("Rolled back to the previous world.");
+            fail(reason + ". The previous world has been restored.");
         } catch (IOException rollbackFailure) {
             log.error("ROLLBACK FAILED - the previous world is still at {}", displacedWorld, rollbackFailure);
+            fail(reason + ". Could not restore the previous world; it is preserved at " + displacedWorld + ".");
         }
     }
 

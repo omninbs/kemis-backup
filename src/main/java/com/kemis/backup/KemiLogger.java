@@ -12,7 +12,9 @@ import org.apache.logging.log4j.util.StackLocatorUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
+/** Sends prefixed server logs and colored command feedback through one status model. */
 public class KemiLogger {
+    /** Maps one operation status to its server log level and chat color. */
     public enum Status {
         INFO(Level.INFO, ChatFormatting.WHITE),
         SUCCESS(Level.INFO, ChatFormatting.GREEN),
@@ -38,12 +40,10 @@ public class KemiLogger {
         this.logger = LogManager.getLogger(StackLocatorUtil.getCallerClass(2), messageFactory);
     }
 
-    public void log(Level level, String msg, Object... data) {
+    private void log(Level level, String msg, Object... data) {
         logger.log(level, prefix + msg, data);
     }
 
-    public void trace(String msg, Object... data) { log(Level.TRACE, msg, data); }
-    public void debug(String msg, Object... data) { log(Level.DEBUG, msg, data); }
     public void info(String msg, Object... data) { log(Level.INFO, msg, data); }
     public void warn(String msg, Object... data) { log(Level.WARN, msg, data); }
     public void error(String msg, Object... data) { log(Level.ERROR, msg, data); }
@@ -69,9 +69,8 @@ public class KemiLogger {
     }
 
     private void sendComponent(CommandSourceStack source, Status status, MutableComponent message) {
-        MutableComponent body = message.copy().withStyle(status.color);
         if (source != null && source.isPlayer()) {
-            MutableComponent text = Component.literal(prefix).withStyle(ChatFormatting.GRAY).append(body);
+            MutableComponent text = decorate(message.copy(), status);
             if (status == Status.ERROR) source.sendFailure(text);
             else source.sendSuccess(() -> text, false);
         } else {
@@ -79,9 +78,9 @@ public class KemiLogger {
         }
     }
 
+    /** Broadcasts status feedback to every player and records the same message in the log. */
     public void broadcast(MinecraftServer server, Status status, String message) {
-        MutableComponent text = Component.literal(prefix).withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(message).withStyle(status.color));
+        MutableComponent text = decorate(Component.literal(message), status);
         server.getPlayerList().broadcastSystemMessage(text, false);
         log(status.level, message);
     }
@@ -98,7 +97,13 @@ public class KemiLogger {
         sendStatus(source, Status.ERROR, msg, args);
     }
 
+    /** Sends formatted feedback to a command source, using server logs for non-player sources. */
     private void sendStatus(CommandSourceStack source, Status status, String msg, Object... args) {
         sendComponent(source, status, Component.literal(messageFactory.newMessage(msg, args).getFormattedMessage()));
+    }
+
+    private MutableComponent decorate(MutableComponent message, Status status) {
+        return Component.literal(prefix).withStyle(ChatFormatting.GRAY)
+                .append(message.withStyle(status.color));
     }
 }

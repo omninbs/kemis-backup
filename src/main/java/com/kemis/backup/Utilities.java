@@ -1,30 +1,32 @@
 package com.kemis.backup;
 
 import net.minecraft.server.MinecraftServer;
-import org.jetbrains.annotations.NotNull;
-
 import java.io.IOException;
-import java.nio.file.*;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 
-public class Utilities {
-    public static void notifyPlayers(@NotNull MinecraftServer server, KemiLogger.Status status, String message) {
-        new KemiLogger().broadcast(server, status, message);
-    }
-
+/** Provides server paths, archive path validation, and filesystem operations shared by backup flows. */
+public final class Utilities {
+    private Utilities() {}
+    /** Returns the server directory across Minecraft versions exposing Path or File. */
     public static Path getServerDirectory(MinecraftServer server) {
         Object directory = server.getServerDirectory();
         return directory instanceof Path path ? path : ((java.io.File) directory).toPath();
     }
 
+    /** Returns the active world directory name used as the snapshot namespace. */
     public static String getLevelName(MinecraftServer server) {
         return getWorldFolder(server).getFileName().toString();
     }
 
+    /** Returns the normalized root directory of the active world. */
     public static Path getWorldFolder(MinecraftServer server) {
         return server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
     }
 
+    /** Deletes a directory tree and propagates the first filesystem failure. */
     public static void deleteDirectory(Path path) throws IOException {
         Files.walkFileTree(path, new java.nio.file.SimpleFileVisitor<Path>() {
             @Override
@@ -61,6 +63,7 @@ public class Utilities {
         return result;
     }
 
+    /** Registers an archive path and rejects duplicates and file-directory conflicts. */
     public static void registerArchiveEntry(java.util.NavigableMap<String, Boolean> entries, String entryName, boolean directory) throws IOException {
         String normalized = normalizeArchiveEntryName(entryName);
         String key = archiveEntryKey(normalized);
@@ -86,10 +89,8 @@ public class Utilities {
         return java.io.File.separatorChar == '\\' || os.contains("mac");
     }
 
+    /** Resolves a validated archive path while rejecting traversal and symlink escapes. */
     public static Path resolveArchiveEntry(Path root, String entryName) throws IOException {
-        if (entryName == null || entryName.isBlank()) {
-            throw new IOException("Archive entry has an empty name");
-        }
         String portableName = normalizeArchiveEntryName(entryName);
         Path normalizedRoot = root.toAbsolutePath().normalize();
         Path resolved = normalizedRoot.resolve(portableName).normalize();
@@ -106,9 +107,14 @@ public class Utilities {
         return resolved;
     }
 
-    public static Path getBackupRootPath(KemiConfig config, Path serverDir) {
-        String configuredPath = config.path == null || config.path.isBlank() ? KemiConfig.DEFAULT_PATH : config.path;
-        Path path = Path.of(configuredPath);
+    /** Resolves and creates the configured snapshot root for a server session. */
+    public static Path getBackupRootPath(MinecraftServer server) {
+        return getBackupRootPath(KemiConfigStore.INSTANCE.get(), getServerDirectory(server));
+    }
+
+    /** Resolves and creates the configured snapshot root relative to the game directory. */
+    private static Path getBackupRootPath(KemiConfig config, Path serverDir) {
+        Path path = Path.of(config.path);
         Path basePath = path.isAbsolute() ? path.normalize() : findGameRoot(serverDir).resolve(path).normalize();
         try {
             Files.createDirectories(basePath);
@@ -119,9 +125,9 @@ public class Utilities {
     }
 
     /**
-     * Walks up from a server/world directory to find the game root directory.
+     * Walks up from a server directory to find the game root directory.
      * The game root is identified as the first parent that contains a "config" subdir.
-     * Falls back to the immediate parent of the world directory if not found.
+     * Falls back to the immediate parent of the server directory if not found.
      */
     private static Path findGameRoot(Path start) {
         Path current = start.toAbsolutePath().normalize();
@@ -133,24 +139,6 @@ public class Utilities {
         // Fallback: parent of the world directory
         Path parent = start.toAbsolutePath().normalize().getParent();
         return parent != null ? parent : start.toAbsolutePath().normalize();
-    }
-
-    public static boolean isBlacklisted(Path path, KemiConfig config) {
-        String name = path.getFileName().toString();
-        if (name.equals("session.lock")) return true;
-        String normalizedPath = path.toString().replace('\\', '/');
-        for (String value : config.fileBlacklist) {
-            if (value == null || value.isBlank()) continue;
-            String entry = value.replace('\\', '/');
-            if (name.equals(entry) || normalizedPath.equals(entry) || normalizedPath.endsWith("/" + entry)) return true;
-        }
-        return false;
-    }
-
-    /** Compares two paths by location rather than object identity. */
-    public static boolean isSameFile(Path a, Path b) {
-        if (a == null || b == null) return false;
-        return a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize());
     }
 
 }

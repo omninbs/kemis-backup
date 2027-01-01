@@ -6,6 +6,7 @@ import com.kemis.backup.KemiLogger;
 import com.kemis.backup.Utilities;
 import com.kemis.backup.commands.CommandOperations;
 import com.kemis.backup.commands.FileSuggestionProvider;
+import com.kemis.backup.commands.SnapshotSelection;
 import com.kemis.backup.commands.StringArguments;
 import com.kemis.backup.core.SnapshotSelector;
 import com.kemis.backup.core.store.SnapshotStore.SnapshotMetadata;
@@ -20,6 +21,7 @@ import net.minecraft.commands.Commands;
 import java.io.IOException;
 import java.nio.file.Path;
 
+/** Registers deletion of one selected manifest followed by object collection. */
 public final class DeleteCommand {
     private static final KemiLogger LOG = new KemiLogger();
 
@@ -41,20 +43,13 @@ public final class DeleteCommand {
 
     private static int delete(CommandSourceStack source, String fileName) {
         LOG.sendWarning(source, "Deleting snapshot...");
-        Path root = Utilities.getBackupRootPath(KemiConfigStore.INSTANCE.get(), Utilities.getServerDirectory(source.getServer()));
+        Path root = Utilities.getBackupRootPath(source.getServer());
         SnapshotSelector.Result selection = SnapshotSelector.resolve(
                 RestoreHelper.getAvailableBackups(source.getServer()), fileName);
-        if (selection.status() == SnapshotSelector.Status.AMBIGUOUS) {
-            LOG.sendError(source, "Several snapshots match. Use the exact selector shown by /backup list.");
-            return 0;
-        }
+        if (!SnapshotSelection.isFound(source, selection)) return 0;
         SnapshotMetadata selected = selection.snapshot();
-        if (selection.status() == SnapshotSelector.Status.MISSING) {
-            LOG.sendInfo(source, "Snapshot not found. Try /backup list");
-            return 0;
-        }
         try {
-            SnapshotStore.deleteSnapshot(root, selected);
+            SnapshotStore.deleteSnapshot(selected);
             PendingRestoreFailure.clear(source.getServer());
         } catch (IOException e) {
             LOG.error("Snapshot manifest deletion failed", e);

@@ -1,16 +1,20 @@
 package com.kemis.backup.core.create;
 
-import com.kemis.backup.*;
 import com.kemis.backup.Globals;
+import com.kemis.backup.KemiConfig;
 import com.kemis.backup.KemiConfigStore;
-import com.kemis.backup.core.Cleanup;
+import com.kemis.backup.KemiLogger;
 import com.kemis.backup.Utilities;
+import com.kemis.backup.core.Cleanup;
+import com.kemis.backup.core.store.SnapshotStore;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.concurrent.Callable;
 
+/** Runs the save, snapshot, retention, and final-save phases for one backup command. */
 public record ExecutableBackup(MinecraftServer server,
                                CommandSourceStack source,
                                String comment,
@@ -29,9 +33,9 @@ public record ExecutableBackup(MinecraftServer server,
 
     private void announceToAll(String msg, KemiLogger.Status status) {
         try {
-            Utilities.notifyPlayers(server, status, msg);
+            log.broadcast(server, status, msg);
         } catch (Exception ignored) {
-            // The server may be stopping; the log line below is still recorded.
+            // The server may be stopping; backup progress must still be recorded locally.
         }
     }
 
@@ -39,7 +43,8 @@ public record ExecutableBackup(MinecraftServer server,
     public Void call() throws Exception {
         boolean backupSucceeded = false;
         try {
-            Path backupRoot = Utilities.getBackupRootPath(config.get(), Utilities.getServerDirectory(server));
+            KemiConfig cfg = config.get();
+            Path backupRoot = Utilities.getBackupRootPath(server);
             announceToAll("Saving server...", KemiLogger.Status.WARNING);
             if (!saveOnServerThread("Server save", true)) {
                 announceToAll("Server shutting down - skipping save phase.", KemiLogger.Status.WARNING);
@@ -48,12 +53,16 @@ public record ExecutableBackup(MinecraftServer server,
             announceToAll("Starting backup...", KemiLogger.Status.WARNING);
 
             Path world = Utilities.getWorldFolder(server);
-            var snapshot = com.kemis.backup.core.store.SnapshotStore.create(
-                    backupRoot, world, startDate, playerName(), comment, config.get().compression);
+            var snapshot = SnapshotStore.create(
+                    backupRoot, world, startDate, playerName(), comment, cfg.compression);
             log.info("Committed snapshot {} with {} files", snapshot.metadata().path().getFileName(), snapshot.files().size());
 
-            new Cleanup(source, Utilities.getServerDirectory(server)).call();
-
+            try {
+                Cleanup.run(backupRoot, Utilities.getLevelName(server), cfg.backupsToKeep);
+            } catch (IOException e) {
+                log.error("Snapshot cleanup failed after backup creation", e);
+                announceToAll("Backup complete, but snapshot cleanup failed.", KemiLogger.Status.WARNING);
+            }
             backupSucceeded = true;
 
         } catch (Throwable e) {
@@ -62,7 +71,7 @@ public record ExecutableBackup(MinecraftServer server,
             throw e;
         } finally {
             try {
-                saveServerNow();
+                saveOnServerThread("Final server save", false);
                 if (backupSucceeded) announceToAll("Backup complete!", KemiLogger.Status.SUCCESS);
             } catch (Exception saveError) {
                 log.error("Could not save the server after backup", saveError);
@@ -72,10 +81,6 @@ public record ExecutableBackup(MinecraftServer server,
             }
         }
         return null;
-    }
-
-    private void saveServerNow() throws Exception {
-        saveOnServerThread("Final server save", false);
     }
 
     private boolean saveOnServerThread(String operation, boolean skipIfStopped) throws Exception {

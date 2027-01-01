@@ -5,7 +5,6 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
 import com.kemis.backup.KemiLogger;
-import com.kemis.backup.core.BackupFileName;
 import com.kemis.backup.core.store.SnapshotStore.SnapshotMetadata;
 import com.kemis.backup.core.restore.RestoreHelper;
 
@@ -22,8 +21,7 @@ public class ListBackupsCommand {
                     } else {
                         var message = Component.literal("Available backups:");
                         for (SnapshotMetadata file : backups) {
-                            message.append("\n").append(BackupFileName.component(
-                                    file.time().toLocalDate(), file.sequence(), file.player(), file.comment()));
+                            message.append("\n").append(file.component());
                         }
                         log.sendInfo(ctx.getSource(), message);
                     }

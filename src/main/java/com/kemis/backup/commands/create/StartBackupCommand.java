@@ -18,10 +18,15 @@ public class StartBackupCommand {
     private final static KemiLogger log = new KemiLogger();
 
     public static LiteralArgumentBuilder<CommandSourceStack> register() {
-        return Commands.literal("start")
+        return attachDefault(Commands.literal("start")
                 .then(Commands.argument("comment", StringArguments.string())
-                        .executes(ctx -> execute(ctx.getSource(), StringArgumentType.getString(ctx, "comment"))))
-                .executes(ctx -> execute(ctx.getSource(), null));
+                        .executes(ctx -> execute(ctx.getSource(), StringArgumentType.getString(ctx, "comment")))));
+    }
+
+    /** Adds the default backup action to a literal command builder. */
+    public static LiteralArgumentBuilder<CommandSourceStack> attachDefault(
+            LiteralArgumentBuilder<CommandSourceStack> builder) {
+        return builder.executes(ctx -> execute(ctx.getSource(), null));
     }
 
     private static int execute(CommandSourceStack source, @Nullable String comment) {

@@ -3,11 +3,11 @@ package com.kemis.backup.core.store;
 import blue.endless.jankson.Jankson;
 import blue.endless.jankson.JsonElement;
 import blue.endless.jankson.JsonObject;
-import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
+import com.kemis.backup.AtomicFiles;
 import com.kemis.backup.KemiBackup;
 import com.kemis.backup.core.BackupFileName;
 import com.kemis.backup.Utilities;
+import net.minecraft.network.chat.Component;
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
 
@@ -17,9 +17,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -28,12 +29,14 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.Base64;
 import java.util.List;
+import java.util.NavigableMap;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -46,18 +49,36 @@ public final class SnapshotStore {
 
     private SnapshotStore() {}
 
+    /** Identifies one world-relative file by its content-addressed object. */
     public record FileEntry(String path, String objectId) {}
-    public record SnapshotMetadata(Path path, String world, LocalDateTime time, int sequence, String player, String comment) {}
-    public record Snapshot(SnapshotMetadata metadata, String worldHash, List<FileEntry> files) {}
 
-    public static Path snapshots(Path root) { return root.resolve("snapshots"); }
-    public static Path snapshots(Path root, String world) { return snapshots(root).resolve(worldKey(world)); }
-    public static Path objects(Path root) { return root.resolve("objects"); }
+    /** Identifies a published snapshot by its manifest path and filename metadata. */
+    public record SnapshotMetadata(Path path, String world, BackupFileName.Parts name) {
+        /** Returns the selector accepted by management commands. */
+        public String selector() { return BackupFileName.selector(path.getFileName().toString()); }
 
-    private static String worldKey(String world) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(world.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        /** Returns the formatted name shown in command output. */
+        public Component component() { return name.component(); }
     }
 
+    /** Holds a validated manifest and the hash calculated from its ordered file entries. */
+    public record Snapshot(SnapshotMetadata metadata, String worldHash, List<FileEntry> files) {}
+
+    /** Returns the directory containing per-world snapshot namespaces. */
+    public static Path snapshots(Path root) { return root.resolve("snapshots"); }
+
+    /** Returns the encoded namespace for one world's manifests. */
+    public static Path snapshots(Path root, String world) { return snapshots(root).resolve(worldKey(world)); }
+
+    /** Encodes a world name into the stable storage key shared by snapshot state files. */
+    public static String worldKey(String world) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(world.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Returns the content-addressed object directory. */
+    public static Path objects(Path root) { return root.resolve("objects"); }
+
+    /** Creates and atomically publishes a content-addressed snapshot of the world. */
     public static synchronized Snapshot create(Path root, Path world, LocalDateTime time, String player, String comment, int compression) throws IOException {
         time = time.truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         LocalDate date = time.toLocalDate();
@@ -69,12 +90,25 @@ public final class SnapshotStore {
         Files.createDirectories(objects(root));
         List<Path> files;
         try (var walk = Files.walk(world)) {
-            files = walk.filter(file -> Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS))
-                    .filter(file -> !Utilities.isBlacklisted(file, com.kemis.backup.KemiConfigStore.INSTANCE.get()))
+            files = walk.filter(file -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
                     .toList();
         }
-        List<FileEntry> entries = runParallel(files, file -> {
-            String relative = world.relativize(file).toString().replace('\\', '/');
+        List<SourceFile> sources = new ArrayList<>(files.size());
+        NavigableMap<String, Boolean> paths = new TreeMap<>();
+        for (Path file : files) {
+            Path relativePath = world.relativize(file);
+            for (Path component : relativePath) {
+                if (component.toString().indexOf('\\') >= 0) {
+                    throw new IOException("World file name contains an unsupported backslash: " + relativePath);
+                }
+            }
+            String relative = relativePath.toString().replace('\\', '/');
+            Utilities.registerArchiveEntry(paths, relative, false);
+            sources.add(new SourceFile(file, relative));
+        }
+        List<FileEntry> entries = runParallel(sources, source -> {
+            Path file = source.file();
+            String relative = source.relative();
             Path staged = Files.createTempFile(objects(root), "snapshot-read-", ".tmp");
             try {
                 SnapshotFileAccess.lockSnapshotRead();
@@ -89,8 +123,8 @@ public final class SnapshotStore {
                 } finally {
                     SnapshotFileAccess.unlockSnapshotRead();
                 }
-                ObjectRef object = putObject(root, staged, compression);
-                return new FileEntry(relative, object.objectId());
+                String objectId = putObject(root, staged, compression);
+                return new FileEntry(relative, objectId);
             } finally {
                 Files.deleteIfExists(staged);
             }
@@ -112,98 +146,47 @@ public final class SnapshotStore {
                     .append(i + 1 == entries.size() ? "\n" : ",\n");
         }
         manifest.append("  ]\n}\n");
-        atomicWrite(target, manifest.toString());
-        return new Snapshot(new SnapshotMetadata(target, worldName, time, sequence, player, comment), worldHash, List.copyOf(entries));
+        AtomicFiles.writeStringNoReplace(target, manifest.toString());
+        return new Snapshot(new SnapshotMetadata(target, worldName, new BackupFileName.Parts(date, sequence, player, comment)), worldHash, List.copyOf(entries));
     }
 
+    /** Lists valid manifests in filename order for one world. */
     public static List<SnapshotMetadata> list(Path root, String world) throws IOException {
         return listFromDirectory(snapshots(root, world), world);
     }
 
-    private static List<SnapshotMetadata> listFromDirectory(Path dir, String worldFallback) throws IOException {
-        List<SnapshotMetadata> result = new ArrayList<>();
-        if (!Files.isDirectory(dir)) return result;
-        List<Path> manifests;
-        try (var stream = Files.list(dir)) {
-            manifests = stream.filter(file -> Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS))
-                    .filter(file -> file.getFileName().toString().endsWith(".snapshot.json")).toList();
+    private static List<SnapshotMetadata> listFromDirectory(Path dir, String world) throws IOException {
+        if (!Files.isDirectory(dir)) return List.of();
+        try (var paths = Files.list(dir)) {
+            return paths.filter(file -> Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    .map(path -> {
+                        String filename = path.getFileName().toString();
+                        BackupFileName.Parts name = BackupFileName.parseSnapshot(filename);
+                        return name == null ? null : new SnapshotMetadata(path, world, name);
+                    })
+                    .filter(java.util.Objects::nonNull)
+                    .sorted(Comparator.comparing((SnapshotMetadata snapshot) -> snapshot.name().date())
+                            .thenComparingInt(snapshot -> snapshot.name().sequence())
+                            .thenComparing(snapshot -> snapshot.path().getFileName().toString()))
+                    .toList();
         }
-        for (Path path : manifests) {
-            try {
-                SnapshotMetadata metadata = readMetadata(path, worldFallback);
-                if (worldFallback == null || worldFallback.equals(metadata.world())) result.add(metadata);
-            } catch (IOException e) {
-                KemiBackup.LOGGER.warn("Ignoring invalid snapshot manifest {}: {}", path, e.getMessage());
-            }
-        }
-        result.sort(Comparator.comparing((SnapshotMetadata snapshot) -> snapshot.time().toLocalDate())
-                .thenComparingInt(SnapshotMetadata::sequence)
-                .thenComparing(snapshot -> snapshot.path().getFileName().toString()));
-        return result;
     }
 
-    public static SnapshotMetadata readMetadata(Path path, String worldFallback) throws IOException {
-        String world = null, time = null, player = null, comment = null;
-        Integer version = null;
-        Set<String> metadataFields = new HashSet<>();
-        try (JsonReader reader = new JsonReader(Files.newBufferedReader(path))) {
-            reader.beginObject();
-            while (reader.hasNext()) {
-                String name = reader.nextName();
-                if (!metadataFields.add(name)) throw new IOException("Duplicate snapshot metadata field: " + name);
-                if (name.equals("version")) version = reader.nextInt();
-                else if (name.equals("world")) world = readString(reader, name);
-                else if (name.equals("time")) time = readString(reader, name);
-                else if (name.equals("player")) player = readString(reader, name);
-                else if (name.equals("comment")) comment = reader.peek() == JsonToken.NULL ? readNull(reader) : readString(reader, name);
-                else reader.skipValue();
-            }
-            reader.endObject();
-            if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("Unexpected data after snapshot manifest");
-        } catch (Exception e) { throw new IOException("Could not read snapshot metadata " + path, e); }
-        if (version == null || version != 0) throw new IOException("Unsupported snapshot manifest version: " + path);
-        if (world == null) world = worldFallback;
-        if (world == null || time == null) throw new IOException("Snapshot metadata is incomplete: " + path);
-        BackupFileName.Parts name = BackupFileName.parseSnapshot(path.getFileName().toString());
-        if (name == null) throw new IOException("Invalid snapshot filename: " + path);
-        if (player == null || player.isEmpty()) player = name.player();
-        if (comment == null || comment.isEmpty()) comment = name.comment();
-        try {
-            LocalDateTime snapshotTime = LocalDateTime.parse(time).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
-            if (!snapshotTime.toLocalDate().equals(name.date())) {
-                throw new IOException("Snapshot date does not match its filename: " + path);
-            }
-            return new SnapshotMetadata(path, world, snapshotTime, name.sequence(),
-                    normalizedComment(player), normalizedComment(comment));
-        }
-        catch (RuntimeException e) { throw new IOException("Could not parse snapshot metadata " + path, e); }
-    }
-
-    private static String readString(JsonReader reader, String name) throws IOException {
-        if (reader.peek() != JsonToken.STRING) throw new IOException("Snapshot metadata field must be a string: " + name);
-        return reader.nextString();
-    }
-
-    private static String readNull(JsonReader reader) throws IOException {
-        reader.nextNull();
-        return null;
-    }
-
+    /** Loads a selected manifest and verifies its metadata and file hash before use. */
     public static synchronized Snapshot loadForExecution(SnapshotMetadata metadata) throws IOException {
         Path path = metadata.path();
         try {
             JsonObject json = JSON.load(path.toFile());
-            Integer version = json.get(Integer.class, "version");
-            if (version == null || version != 0) throw new IOException("Unsupported snapshot manifest version");
+            requireVersion(json, path);
             String world = json.get(String.class, "world");
             if (world == null) world = metadata.world();
             LocalDateTime time = LocalDateTime.parse(json.get(String.class, "time")).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
             String player = normalizedComment(json.get(String.class, "player"));
-            if (player == null) player = metadata.player();
+            if (player == null) player = metadata.name().player();
             String comment = normalizedComment(json.get(String.class, "comment"));
-            if (comment == null) comment = metadata.comment();
-            if (!metadata.world().equals(world) || !metadata.time().equals(time)
-                    || !java.util.Objects.equals(metadata.player(), player) || !java.util.Objects.equals(metadata.comment(), comment)) {
+            if (comment == null) comment = metadata.name().comment();
+            if (!metadata.world().equals(world) || !metadata.name().date().equals(time.toLocalDate())
+                    || !java.util.Objects.equals(metadata.name().player(), player) || !java.util.Objects.equals(metadata.name().comment(), comment)) {
                 throw new IOException("Snapshot metadata changed after selection");
             }
             List<FileEntry> files = readFiles(json.get("files"), path);
@@ -218,15 +201,19 @@ public final class SnapshotStore {
         return comment == null || comment.isEmpty() ? null : comment;
     }
 
+    /** Resolves a validated object ID to its content-addressed gzip path. */
     public static Path objectPath(Path root, String objectId) {
         if (!objectId.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid object id");
         return objects(root).resolve(objectId.substring(0, 2)).resolve(objectId + ".gz");
     }
 
+    /** Opens and decompresses one content-addressed object after validating its ID. */
     public static InputStream openObject(Path root, String objectId) throws IOException {
-        return new GzipCompressorInputStream(new BufferedInputStream(Files.newInputStream(objectPath(root, objectId))));
+        return new GzipCompressorInputStream(new BufferedInputStream(
+                Files.newInputStream(objectPath(root, objectId), LinkOption.NOFOLLOW_LINKS)));
     }
 
+    /** Restores objects into a target and verifies every object and the manifest hash. */
     public static synchronized void restore(Path root, Snapshot snapshot, Path target) throws IOException {
         Files.createDirectories(target);
         java.util.concurrent.atomic.AtomicLong expandedBytes = new java.util.concurrent.atomic.AtomicLong();
@@ -254,15 +241,15 @@ public final class SnapshotStore {
         }
     }
 
-    public static synchronized void deleteSnapshot(Path root, SnapshotMetadata snapshot) throws IOException { Files.delete(snapshot.path()); }
+    /** Deletes one manifest; object reclamation is performed separately. */
+    public static synchronized void deleteSnapshot(SnapshotMetadata snapshot) throws IOException { Files.delete(snapshot.path()); }
 
-    public static synchronized <T> T withSnapshot(Path root, SnapshotMetadata metadata, SnapshotOperation<T> operation) throws IOException {
-        return operation.apply(loadForExecution(metadata));
+    /** Loads and restores a selected snapshot while retaining the store lock for both phases. */
+    public static synchronized void restore(Path root, SnapshotMetadata metadata, Path target) throws IOException {
+        restore(root, loadForExecution(metadata), target);
     }
 
-    @FunctionalInterface
-    public interface SnapshotOperation<T> { T apply(Snapshot snapshot) throws IOException; }
-
+    /** Removes unreferenced objects and refuses collection if any manifest is unreadable. */
     public static synchronized long collectGarbage(Path root) throws IOException {
         Set<String> referenced = new HashSet<>();
         Path snapshotDir = snapshots(root);
@@ -276,7 +263,7 @@ public final class SnapshotStore {
         long deletedBytes = 0;
         Path dir = objects(root);
         if (Files.isDirectory(dir)) try (var walk = Files.walk(dir)) {
-            for (Path object : walk.filter(Files::isRegularFile).toList()) {
+            for (Path object : walk.filter(file -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)).toList()) {
                 String name = object.getFileName().toString();
                 if (name.endsWith(".gz") && !referenced.contains(name.substring(0, name.length() - 3))) {
                     deletedBytes += Files.size(object);
@@ -285,21 +272,10 @@ public final class SnapshotStore {
             }
         }
         if (Files.isDirectory(snapshotDir)) try (var walk = Files.walk(snapshotDir)) {
-            for (Path temp : walk.filter(Files::isRegularFile)
+            for (Path temp : walk.filter(file -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
                     .filter(file -> file.getFileName().toString().endsWith(".tmp")).toList()) Files.deleteIfExists(temp);
         }
         return deletedBytes;
-    }
-
-    public static long physicalSize(Path root, List<SnapshotMetadata> snapshots) throws IOException {
-        Set<String> hashes = new HashSet<>();
-        for (SnapshotMetadata snapshot : snapshots) hashes.addAll(objectIds(snapshot.path()));
-        long size = 0;
-        for (String hash : hashes) {
-            Path object = objectPath(root, hash);
-            if (Files.exists(object)) size += Files.size(object);
-        }
-        return size;
     }
 
     @FunctionalInterface
@@ -352,36 +328,33 @@ public final class SnapshotStore {
         return new GzipCompressorOutputStream(output, parameters);
     }
 
-    private record ObjectRef(String objectId) {}
-
-    private static ObjectRef putObject(Path root, Path input, int compression) throws IOException {
-        String hash = HexFormat.of().formatHex(fileHash(input));
-        Path target = objectPath(root, hash);
-        if (Files.exists(target)) return new ObjectRef(hash);
-        Files.createDirectories(target.getParent());
+    private static String putObject(Path root, Path input, int compression) throws IOException {
         Path temp = Files.createTempFile(objects(root), "object-", ".tmp");
         try {
-            MessageDigest compressedContentHash = sha256();
+            MessageDigest digest = sha256();
             try (InputStream in = new BufferedInputStream(Files.newInputStream(input));
                  OutputStream raw = new BufferedOutputStream(Files.newOutputStream(temp));
                  GzipCompressorOutputStream gzip = gzip(raw, compression)) {
                 byte[] buffer = new byte[BUFFER_SIZE];
                 int n;
                 while ((n = in.read(buffer)) >= 0) {
-                    compressedContentHash.update(buffer, 0, n);
+                    digest.update(buffer, 0, n);
                     gzip.write(buffer, 0, n);
                 }
             }
-            String storedHash = HexFormat.of().formatHex(compressedContentHash.digest());
-            if (!storedHash.equals(hash)) {
-                BasicFileAttributes current = Files.readAttributes(input, BasicFileAttributes.class);
-                throw new IOException("File content changed while storing object: " + input + " firstHash=" + hash
-                        + " storedHash=" + storedHash + " after=" + describe(current));
+            String hash = HexFormat.of().formatHex(digest.digest());
+            Path target = objectPath(root, hash);
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Object path is not a regular file: " + target);
+                }
+                return hash;
             }
+            Files.createDirectories(target.getParent());
             try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) { channel.force(true); }
-            try { publishNoReplace(temp, target); }
+            try { AtomicFiles.publishNoReplace(temp, target); }
             catch (java.nio.file.FileAlreadyExistsException ignored) {}
-            return new ObjectRef(hash);
+            return hash;
         } finally { Files.deleteIfExists(temp); }
     }
 
@@ -392,16 +365,6 @@ public final class SnapshotStore {
 
     private static String describe(BasicFileAttributes attributes) {
         return "size=" + attributes.size() + ", modified=" + attributes.lastModifiedTime() + ", fileKey=" + attributes.fileKey();
-    }
-
-    private static byte[] fileHash(Path input) throws IOException {
-        MessageDigest digest = sha256();
-        try (InputStream in = new BufferedInputStream(Files.newInputStream(input))) {
-            byte[] buffer = new byte[BUFFER_SIZE];
-            int n;
-            while ((n = in.read(buffer)) >= 0) digest.update(buffer, 0, n);
-        }
-        return digest.digest();
     }
 
     private static List<String> objectIds(Path manifest) throws IOException {
@@ -451,32 +414,11 @@ public final class SnapshotStore {
         digest.update(HexFormat.of().parseHex(file.objectId()));
     }
 
-    private static void atomicWrite(Path target, String content) throws IOException {
-        Path temp = Files.createTempFile(target.getParent(), ".snapshot-", ".tmp");
-        try {
-            Files.writeString(temp, content);
-            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) { channel.force(true); }
-            publishNoReplace(temp, target);
-        } finally { Files.deleteIfExists(temp); }
-    }
-
-    private static void publishNoReplace(Path source, Path target) throws IOException {
-        try {
-            Files.createLink(target, source);
-            Files.delete(source);
-        } catch (java.nio.file.FileAlreadyExistsException e) {
-            throw e;
-        } catch (UnsupportedOperationException e) {
-            throw new IOException("Atomic no-replace publication requires hard-link support", e);
-        } catch (java.nio.file.FileSystemException e) {
-            if (Files.exists(target)) throw new java.nio.file.FileAlreadyExistsException(target.toString());
-            throw e;
-        }
-    }
-
     private static String quote(String value) {
         return new blue.endless.jankson.JsonPrimitive(value).toJson(blue.endless.jankson.JsonGrammar.STRICT, 0);
     }
+
+    private record SourceFile(Path file, String relative) {}
 
     private static MessageDigest sha256() {
         try { return MessageDigest.getInstance("SHA-256"); }
