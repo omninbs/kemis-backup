@@ -17,6 +17,7 @@ public class KemiLogger {
         INFO(Level.INFO, ChatFormatting.WHITE),
         SUCCESS(Level.INFO, ChatFormatting.GREEN),
         WARNING(Level.WARN, ChatFormatting.YELLOW),
+        DENIED(Level.WARN, ChatFormatting.RED),
         ERROR(Level.ERROR, ChatFormatting.RED);
 
         private final Level level;
@@ -87,6 +88,10 @@ public class KemiLogger {
 
     public void sendWarning(CommandSourceStack source, String msg, Object... args) {
         sendStatus(source, Status.WARNING, msg, args);
+    }
+
+    public void sendDenied(CommandSourceStack source, String msg, Object... args) {
+        sendStatus(source, Status.DENIED, msg, args);
     }
 
     public void sendError(CommandSourceStack source, String msg, Object... args) {

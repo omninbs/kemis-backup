@@ -6,6 +6,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
 
 import com.kemis.backup.Globals;
+import com.kemis.backup.commands.CommandOperations;
 import com.kemis.backup.commands.StringArguments;
 import com.kemis.backup.KemiLogger;
 import com.kemis.backup.core.create.ExecutableBackup;
@@ -29,10 +30,7 @@ public class StartBackupCommand {
             log.sendError(source, "Backup executor is not available (server may be shutting down).");
             return 0;
         }
-        if (!Globals.INSTANCE.begin(Globals.Operation.BACKUP)) {
-            log.sendWarning(source, "A task is already in progress.");
-            return 0;
-        }
+        if (!CommandOperations.begin(source, Globals.Operation.BACKUP)) return 0;
         try {
             executor.submit(() -> {
                 PendingRestoreFailure.clear(source.getServer());

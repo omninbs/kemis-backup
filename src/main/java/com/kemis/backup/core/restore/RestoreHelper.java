@@ -21,16 +21,16 @@ public final class RestoreHelper {
         return SnapshotSelector.resolve(getAvailableBackups(server), selector);
     }
 
-    public static void start(RestoreContext ctx) {
-        if (!Globals.INSTANCE.begin(Globals.Operation.RESTORE)) {
-            throw new IllegalStateException("A restore is already in progress");
-        }
+    /** Starts a restore, returning false when another operation is already active. */
+    public static boolean start(RestoreContext ctx) {
+        if (!Globals.INSTANCE.begin(Globals.Operation.RESTORE)) return false;
         try {
             LOG.info("Restore initiated by {}", ctx.initiatorName());
             Utilities.notifyPlayers(ctx.server(), KemiLogger.Status.WARNING, "Restoring world...");
             Thread restore = new Thread(new RestoreBackupRunnable(ctx), "Kemi-Restore");
             PendingRestoreFailure.clear(ctx.server());
             restore.start();
+            return true;
         } catch (RuntimeException e) {
             Globals.INSTANCE.finish(Globals.Operation.RESTORE);
             throw e;

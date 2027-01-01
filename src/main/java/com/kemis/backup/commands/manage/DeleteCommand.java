@@ -4,6 +4,7 @@ import com.kemis.backup.Globals;
 import com.kemis.backup.KemiConfigStore;
 import com.kemis.backup.KemiLogger;
 import com.kemis.backup.Utilities;
+import com.kemis.backup.commands.CommandOperations;
 import com.kemis.backup.commands.FileSuggestionProvider;
 import com.kemis.backup.commands.StringArguments;
 import com.kemis.backup.core.SnapshotSelector;
@@ -30,10 +31,7 @@ public final class DeleteCommand {
     }
 
     private static int execute(CommandSourceStack source, String fileName) {
-        if (!Globals.INSTANCE.begin(Globals.Operation.DELETE)) {
-            LOG.sendWarning(source, "A task is already in progress.");
-            return 0;
-        }
+        if (!CommandOperations.begin(source, Globals.Operation.DELETE)) return 0;
         try {
             return delete(source, fileName);
         } finally {

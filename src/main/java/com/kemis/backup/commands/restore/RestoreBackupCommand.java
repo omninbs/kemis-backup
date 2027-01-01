@@ -5,8 +5,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.Commands;
 
-import com.kemis.backup.Globals;
 import com.kemis.backup.KemiLogger;
+import com.kemis.backup.commands.CommandOperations;
 import com.kemis.backup.commands.FileSuggestionProvider;
 import com.kemis.backup.commands.StringArguments;
 import com.kemis.backup.core.SnapshotSelector;
@@ -37,12 +37,10 @@ public class RestoreBackupCommand {
         }
 
         log.info("Found snapshot to restore: {}", selection.snapshot().path().getFileName());
-        try {
-            RestoreHelper.start(RestoreContext.fromCommand(selection.snapshot(), source));
-            return 1;
-        } catch (IllegalStateException e) {
-            log.sendWarning(source, "A task is already in progress.");
+        if (!RestoreHelper.start(RestoreContext.fromCommand(selection.snapshot(), source))) {
+            CommandOperations.denyBusy(source);
             return 0;
         }
+        return 1;
     }
 }
