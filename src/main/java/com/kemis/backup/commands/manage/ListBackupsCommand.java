@@ -1,30 +1,23 @@
 package com.kemis.backup.commands.manage;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import net.minecraft.commands.Commands;
-import net.minecraft.network.chat.Component;
-
 import com.kemis.backup.KemiLogger;
-import com.kemis.backup.core.store.SnapshotStore.SnapshotMetadata;
 import com.kemis.backup.core.restore.RestoreHelper;
-
+import com.kemis.backup.core.store.SnapshotStore.SnapshotMetadata;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 
 public class ListBackupsCommand {
     private final static KemiLogger log = new KemiLogger();
 
-    public static LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> register() {
+    public static LiteralArgumentBuilder<CommandSourceStack> register() {
         return Commands.literal("list")
                 .executes(ctx -> {
-                    var backups = RestoreHelper.getAvailableBackups(ctx.getSource().getServer());
-                    if (backups.isEmpty()) {
-                        log.sendInfo(ctx.getSource(), "No backups available for this world.");
-                    } else {
-                        var message = Component.literal("Available backups:");
-                        for (SnapshotMetadata file : backups) {
-                            message.append("\n").append(file.component());
-                        }
-                        log.sendInfo(ctx.getSource(), message);
-                    }
+                    var source = ctx.getSource();
+                    var backups = RestoreHelper.getAvailableBackups(source.getServer());
+                    log.sendList(source, "Available backups:",
+                            backups.stream().map(SnapshotMetadata::component).toList(),
+                            "No backups available for this world.");
                     return 1;
                 });
     }

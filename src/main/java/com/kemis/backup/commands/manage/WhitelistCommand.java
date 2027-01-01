@@ -11,7 +11,6 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.UuidArgument;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 
 import java.util.UUID;
 
@@ -78,15 +77,8 @@ public class WhitelistCommand {
 
     private static int executeList(CommandSourceStack s) {
         var entries = config.get().playerWhitelist;
-        MutableComponent message = Component.literal("Whitelisted players:");
-        if (entries.isEmpty()) {
-            message.append("\n(none)");
-        } else {
-            for (int i = 0; i < entries.size(); i++) {
-                message.append("\n").append(entries.get(i).component()).append(",");
-            }
-        }
-        log.sendInfo(s, message);
+        log.sendList(s, "Whitelisted players:",
+                entries.stream().map(KemiConfig.WhitelistedPlayer::component).toList());
         return 1;
     }
 

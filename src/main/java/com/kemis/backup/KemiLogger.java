@@ -9,6 +9,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.message.MessageFactory;
 import org.apache.logging.log4j.message.ParameterizedMessageFactory;
 import org.apache.logging.log4j.util.StackLocatorUtil;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -76,6 +77,22 @@ public class KemiLogger {
         } else {
             log(status.level, message.getString());
         }
+    }
+
+    /** Sends a header followed by one component per line, or the default empty list text. */
+    public void sendList(CommandSourceStack source, String header, List<? extends Component> entries) {
+        sendList(source, header, entries, header + "\n(none)");
+    }
+
+    /** Sends a header followed by one component per line, or the supplied empty text. */
+    public void sendList(CommandSourceStack source, String header, List<? extends Component> entries, String emptyText) {
+        if (entries.isEmpty()) {
+            sendInfo(source, emptyText);
+            return;
+        }
+        MutableComponent message = Component.literal(header);
+        for (Component entry : entries) message.append("\n").append(entry);
+        sendInfo(source, message);
     }
 
     /** Broadcasts status feedback to every player and records the same message in the log. */
