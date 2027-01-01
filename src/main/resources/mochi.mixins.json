@@ -1,7 +1,0 @@
-{
-  "required": true,
-  "package": "com.mochi.backup.mixin",
-  "compatibilityLevel": "JAVA_25",
-  "mixins": ["MinecraftServerSessionAccessor"],
-  "injectors": { "defaultRequire": 1 }
-}

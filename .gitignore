@@ -5,8 +5,14 @@ build/
 
 # IDE
 .idea/
+.settings/
+.classpath
+.project
 *.iml
 local.properties
+
+# Eclipse / JDTLS output
+bin/
 
 # Local / generated files
 run/

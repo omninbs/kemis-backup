@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
     id 'maven-publish'
 }
 
@@ -9,22 +9,16 @@ base { archivesName = project.archives_base_name }
 
 repositories {
     mavenCentral()
-    exclusiveContent {
-        forRepository {
-            maven { name = "Modrinth"; url = "https://api.modrinth.com/maven" }
-        }
-        filter { includeGroup "maven.modrinth" }
-    }
-    maven { url = "https://maven.shedaniel.me/" }
 }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    implementation "maven.modrinth:modmenu:21.0.0-alpha.1"
-    implementation "me.shedaniel.cloth:cloth-config-fabric:26.1.154"
-    implementation "org.apache.commons:commons-compress:1.26.1"
+    implementation "org.apache.commons:commons-compress:1.28.0"
+    include "org.apache.commons:commons-compress:1.28.0"
+    implementation "blue.endless:jankson:1.2.0"
+    include "blue.endless:jankson:1.2.0"
 }
 
 processResources {

@@ -1,114 +1,52 @@
-**A lightweight, reliable backup mod for Fabric.**
+# kemis-backup
 
-Mochi runs quietly in the background and keeps your worlds safe. No complicated setup — just backups that work when you need them.
+A backup mod for small servers and singleplayer.
 
-Whether you're protecting against corruption, testing datapacks, or just want a safety net before a big build, Mochi has you covered.
+## Overview
 
----
+**Warnings:**
 
-## Features
+- No stable release; no backward compatibility.
+- Rapidly built with AI; not thoroughly tested.
+- Human-tested primary functionality: `26.4.1` only.
+- No guarantees of mod compatibility, fitness, or safety.
+- Assumes `SHA-256` never collides.
 
-### Backups
-- Automatic backups on a configurable timer
-- Manual backups with a single command
-- Auto-backup when you leave a world
-- Separate backup folder per world
-- Multithreaded compression for speed
-- Choose between ZIP (faster) or GZIP (smaller files)
+**Design:**
 
-### Restore
-- Restore that actually works — built on the proven `halt()` + `session.close()` method
-- Player data preserved: inventory, advancements, stats, and position
-- Safety backup created before every restore, so you can always roll back
-- 10-second countdown (configurable), then a clean server shutdown
-- Automatic rollback if a restore fails partway through — your original world stays intact
+- Whitelist permissions based on online-mode UUIDs.
+- Compressed, content-addressed file objects shared across snapshots.
+- Minimal features and a simple model to keep maintenance and migration costs low.
 
-### Retention
-- Keep a set number of backups per world
-- Auto-delete backups older than a chosen age
-- Cap the total size of the backup folder
-- Blacklist specific files from being backed up
+## Usage
 
-### Discord Notifications (Optional)
-- Rich embed webhooks with color-coded status messages
-- Fires on backup start, backup complete, backup failed, and restore
-- Disabled by default — enable only if you want it
+| Command | Purpose |
+|---|---|
+| `/backup list` | List backups |
+| `/backup start [comment]` | Create a backup |
+| `/backup restore [backup]` | Restore the latest or a specified backup |
+| `/backup delete <backup>` | Delete a specific backup |
+| `/backup whitelist list` | List whitelisted players |
+| `/backup whitelist add <player/uuid>` | Whitelist a player or UUID |
+| `/backup whitelist remove <player/uuid>` | Remove a player or UUID from the whitelist |
 
-### Configuration
-- In-game config screen via Mod Menu and Cloth Config
-- JSON5 config with comments, auto-converted from older formats
-- No manual file editing required
+**Configuration:** Configure the mod in `config/kemis-backup.json5`.
 
----
+**Server deployment:**
 
-## Commands
-
-All commands use `/mochi`. Works with or without cheats in singleplayer.
-
-| Command | Description |
-| :--- | :--- |
-| `/mochi start [comment]` | Create a backup immediately |
-| `/mochi list` | List backups with clickable **[Restore]** / **[Delete]** buttons |
-| `/mochi restore <filename>` | Restore a backup (countdown, then world files are swapped) |
-| `/mochi delete <filename>` | Delete a specific backup |
-| `/mochi cleanup` | Run retention rules manually |
-
-After `/mochi list`, simply click the buttons in chat — no need to type long filenames.
-
----
-
-## How Restore Works
-
-1. Run `/mochi restore <filename>`
-2. A 10-second countdown appears in chat
-3. The server halts cleanly and releases the world file lock
-4. The current world is renamed and kept as a backup
-5. The restored world is moved into place
-6. The old world is deleted after verification
-7. Rejoin — your restored world is ready
-
-If anything goes wrong mid-restore, Mochi automatically rolls back to the original world.
-
----
-
-## Dependencies
-
-| Mod | Required | Purpose |
-| :--- | :---: | :--- |
-| Fabric API | Yes | Core Fabric functionality |
-| Mod Menu | Recommended | In-game config access |
-| Cloth Config API | Recommended | Config screen UI |
-
----
-
-## Compatibility
-
-- **Minecraft:** 26.1 – 26.3
-- **Loader:** Fabric
-- **Java:** 25
-- **Environment:** Client and server
-
----
-
-## Notes
-
-- Restore requires a full restart of your client (singleplayer) or server (multiplayer) so world files can be swapped safely.
-- **Singleplayer:** Install on the client only.
-- **Multiplayer:** Install on the server — clients don't need it.
-- Backups are stored in `mochi_backups/<world-name>/` by default. This can be changed in the config screen.
-
----
+- Use a supervisor such as `systemd` to restart the server after a restore shuts it down.
+- Add players to the whitelist manually on first use.
 
 ## Credits
 
-- **Developer:** LeafSpeak
-- **Inspired by:** Textile Backup (restore architecture)
-- **Icon:** Custom mochi illustration
+- (Mod) **Textile Backup:** Primary design reference
+- (Mod) **Mochi Backup:** Upstream project
+- (Contrib) **LeafSpeak:** Icon design and Mochi Backup development
+- (Contrib) **kemiamu:** Mod development
+- (Tool) **deepseek-v4.1-flash-1214:** Development
 
 ---
 
-- **License:** MIT
+_License: MIT_
 
----
-
-*Made with 🍡 by LeafSpeak.*
+_Made with 🍡🥥 by LeafSpeak & kemiamu._
