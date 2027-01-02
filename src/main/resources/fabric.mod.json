@@ -3,7 +3,7 @@
   "id": "kemis_backup",
   "version": "${version}",
   "name": "Kemi's Backup",
-  "description": "Advanced backup mod for Fabric — powered by Textile Backup architecture.",
+  "description": "A backup mod for Fabric - powered by Textile Backup architecture.",
   "authors": ["LeafSpeak & kemiamu"],
   "license": "MIT",
   "icon": "assets/kemis-backup/icon.png",

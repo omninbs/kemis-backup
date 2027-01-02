@@ -23,7 +23,7 @@ Kemi's Backup is a Fabric mod for Minecraft that creates, lists, deletes and res
 
 ## Preferences
 
-- Keep user-facing command and UI copy in English and use ASCII punctuation.
+- Prefer using ASCII rather than special characters.
 - Keep human-tested versions distinct from the compatibility range.
 - Any decision to add a dependency belongs to the user. Present its purpose, costs and alternatives, then let the user decide.
 - Do not change README content unless the user requests the change.

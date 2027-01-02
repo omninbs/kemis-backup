@@ -26,12 +26,12 @@ public class KemiBackup implements ModInitializer {
         // Lifecycle events
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             Globals.INSTANCE.resetQueueExecutor();
-            LOGGER.info("[{}] SERVER_STARTING — executor reset", MOD_NAME);
+            LOGGER.info("[{}] SERVER_STARTING - executor reset", MOD_NAME);
         });
 
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             Globals.INSTANCE.shutdownQueueExecutor();
-            LOGGER.info("[{}] SERVER_STOPPED — backup queue closed", MOD_NAME);
+            LOGGER.info("[{}] SERVER_STOPPED - backup queue closed", MOD_NAME);
         });
 
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
