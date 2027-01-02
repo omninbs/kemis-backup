@@ -12,12 +12,16 @@ public final class SnapshotSelection {
 
     /** Returns whether the result is usable and reports its common failure responses. */
     public static boolean isFound(CommandSourceStack source, SnapshotSelector.Result selection) {
-        if (selection.status() == SnapshotSelector.Status.FOUND) return true;
-        if (selection.status() == SnapshotSelector.Status.AMBIGUOUS) {
-            LOG.sendError(source, "Several snapshots match. Use the exact selector shown by /backup list.");
-        } else {
-            LOG.sendInfo(source, "Snapshot not found. Try /backup list");
-        }
-        return false;
+        return switch (selection.status()) {
+            case FOUND -> true;
+            case AMBIGUOUS -> {
+                LOG.sendError(source, "Several snapshots match. Use the exact selector shown by /backup list.");
+                yield false;
+            }
+            case MISSING -> {
+                LOG.sendInfo(source, "Snapshot not found. Try /backup list");
+                yield false;
+            }
+        };
     }
 }

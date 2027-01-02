@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "kemis_backup",
+  "id": "${id}",
   "version": "${version}",
-  "name": "Kemi's Backup",
+  "name": "${name}",
   "description": "A backup mod for Fabric - powered by Textile Backup architecture.",
   "authors": ["LeafSpeak & kemiamu"],
   "license": "MIT",
@@ -13,9 +13,9 @@
   },
   "mixins": ["kemis-backup.mixins.json"],
   "depends": {
-    "fabricloader": ">=0.19.5",
+    "fabricloader": ">=0.16",
     "fabric-api": "*",
-    "minecraft": ">=26.1 <27",
-    "java": ">=25"
+    "minecraft": "${minecraft}",
+    "java": ">=${java}"
   }
 }

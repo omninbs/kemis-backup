@@ -19,11 +19,12 @@ Kemi's Backup is a Fabric mod for Minecraft that creates, lists, deletes and res
 - Snapshot selection has one consistent meaning across listing, suggestions, restore, delete and cleanup.
 - Snapshot sequence numbers are durable and monotonic within their sequence scope; deleting a snapshot does not make its number reusable.
 - State-changing operations that must not overlap should be coordinated by one model. Keep the invariant with its owner rather than distributing checks among callers.
-- Compatibility declarations should be as broad as evidence permits. Keep compile compatibility distinct from human-tested behavior; bring concrete incompatibilities to the user for a decision.
+- Compatibility belongs to the build target model: a jar covers the widest version range its internals allow, runtime API differences are bridged in shared code, and a new target requires a real API, mapping or runtime boundary. Compatibility is a claim bounded by evidence: compile support stays distinct from human-tested behavior, and concrete conflicts are brought to the user for a decision.
 
 ## Preferences
 
 - Prefer using ASCII rather than special characters.
+- Keep build targets minimal: prefer one jar covering more versions over a separate jar per patch release.
 - Keep human-tested versions distinct from the compatibility range.
 - Any decision to add a dependency belongs to the user. Present its purpose, costs and alternatives, then let the user decide.
 - Do not change README content unless the user requests the change.
@@ -32,6 +33,7 @@ Kemi's Backup is a Fabric mod for Minecraft that creates, lists, deletes and res
 
 - Use the language service and available static analysis to inspect changed code, resolve diagnostics and confirm references and types. Report exactly what each check establishes and what it does not; passing checks do not establish general correctness or reliability.
 - Build and run the application in its intended environment when runtime behavior is relevant. Distinguish static diagnostics, compilation results, and observed runtime behavior; state the tested versions, conditions and limits, and do not generalize beyond the evidence.
+- Build affected targets with `./gradlew ":<node>:build"`, and run `./gradlew buildAll` when shared code or build configuration changes. Compiling and processing mixins does not establish runtime mixin application or in-game behavior; runtime verification needs the running game or CI runtime tests.
 
 ## Code style
 
@@ -40,6 +42,7 @@ Kemi's Backup is a Fabric mod for Minecraft that creates, lists, deletes and res
 - A doc comment opens with a one-line summary, then states purpose and contract briefly. Do not describe implementation detail.
 - Order declarations from abstract to concrete, so readers move from concepts to implementation details.
 - In Java, use records for compact immutable data models when they fit the phenomenon, and avoid duplicate accessors or state that restates an existing model.
+- Use Stonecutter conditionals only for compile-time API splits. Bridge runtime API differences with shared code so a single jar stays compatible across its whole range.
 
 ## Commits
 

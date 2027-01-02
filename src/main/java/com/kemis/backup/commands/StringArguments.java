@@ -7,12 +7,9 @@ import java.lang.reflect.Method;
 
 /** Supplies string command arguments; 26.4.1 only accepts SerializableArgument-based types. */
 public final class StringArguments {
-    private static final Method WORD = serializerFactory("word");
     private static final Method STRING = serializerFactory("string");
 
     private StringArguments() {}
-
-    public static ArgumentType<String> word() { return create(WORD, StringArgumentType.word()); }
 
     public static ArgumentType<String> string() { return create(STRING, StringArgumentType.string()); }
 

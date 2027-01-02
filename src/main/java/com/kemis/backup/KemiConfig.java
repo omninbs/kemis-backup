@@ -4,9 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 
 /** Persistent configuration model that owns defaults and value normalization. */
 public class KemiConfig {
@@ -80,11 +77,6 @@ public class KemiConfig {
 
         public String label() {
             return displayName() + " (" + uuid + ")";
-        }
-
-        public MutableComponent component() {
-            return Component.literal(displayName())
-                    .append(Component.literal(" (" + uuid + ")").withStyle(ChatFormatting.GRAY));
         }
 
         private static String normalizeName(String name) {

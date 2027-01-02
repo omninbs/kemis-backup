@@ -28,7 +28,7 @@ public final class DeleteCommand {
     public static LiteralArgumentBuilder<CommandSourceStack> register() {
         return Commands.literal("delete")
                 .then(Commands.argument("file", StringArguments.string())
-                        .suggests(FileSuggestionProvider.Instance())
+                        .suggests(FileSuggestionProvider.instance())
                         .executes(ctx -> execute(ctx.getSource(), StringArgumentType.getString(ctx, "file"))));
     }
 
@@ -44,8 +44,7 @@ public final class DeleteCommand {
     private static int delete(CommandSourceStack source, String fileName) {
         LOG.sendWarning(source, "Deleting snapshot...");
         Path root = Utilities.getBackupRootPath(source.getServer());
-        SnapshotSelector.Result selection = SnapshotSelector.resolve(
-                RestoreHelper.getAvailableBackups(source.getServer()), fileName);
+        SnapshotSelector.Result selection = RestoreHelper.findSnapshot(fileName, source.getServer());
         if (!SnapshotSelection.isFound(source, selection)) return 0;
         SnapshotMetadata selected = selection.snapshot();
         try {

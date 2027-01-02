@@ -1,0 +1,30 @@
+# Centralized, per-version properties consumed by build.gradle.kts.
+mod.id = "kemis_backup"
+mod.name = "Kemi's Backup"
+mod.group = "com.kemis"
+mod.version = "0.2.0-alpha"
+
+# Loom-back-compat picks the correct Loom variant per Minecraft version from this base.
+# 1.20.2 is needed to parse 26.4.1's hyphenated LWJGL versions (e.g. 3.4.3-mojang).
+loomx.loom_version = "1.20.2"
+
+# One build per distributable jar. mod.mc_compat declares the Minecraft range each node covers.
+["1.21.1"]
+mod.mc_compat = ">=1.21 <1.21.9"
+deps.fabric_loader = "0.20.1"
+deps.fabric_api = "0.116.19+1.21.1"
+
+["1.21.9"]
+mod.mc_compat = ">=1.21.9 <1.21.11"
+deps.fabric_loader = "0.20.1"
+deps.fabric_api = "0.134.1+1.21.9"
+
+["1.21.11"]
+mod.mc_compat = ">=1.21.11 <26.1"
+deps.fabric_loader = "0.20.1"
+deps.fabric_api = "0.141.7+1.21.11"
+
+["26.4.1"]
+mod.mc_compat = ">=26.1 <27"
+deps.fabric_loader = "0.20.1"
+deps.fabric_api = "0.170.1+26.4.1"

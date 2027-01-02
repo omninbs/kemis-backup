@@ -1,9 +1,5 @@
 package com.kemis.backup.core;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -19,10 +15,7 @@ public final class BackupFileName {
     private BackupFileName() {}
 
     /** Holds the parsed identity encoded by a snapshot filename. */
-    public record Parts(LocalDate date, int sequence, String player, String comment) {
-        /** Returns the styled name used by management commands. */
-        public Component component() { return BackupFileName.component(date, sequence, player, comment); }
-    }
+    public record Parts(LocalDate date, int sequence, String player, String comment) {}
 
     /** Formats a snapshot identity without the manifest extension. */
     public static String format(LocalDate date, int sequence, String player, String comment) {
@@ -40,22 +33,6 @@ public final class BackupFileName {
         return filename.endsWith(SNAPSHOT_EXTENSION)
                 ? filename.substring(0, filename.length() - SNAPSHOT_EXTENSION.length())
                 : filename;
-    }
-
-    /** Returns the styled name using the same normalized text as the filename. */
-    public static Component component(LocalDate date, int sequence, String player, String comment) {
-        MutableComponent name = Component.literal(datePart(date, sequence)).withStyle(ChatFormatting.GRAY);
-        String cleanPlayer = normalize(player);
-        String cleanComment = normalize(comment);
-        if (cleanPlayer != null) {
-            name.append(Component.literal("+").withStyle(ChatFormatting.GRAY));
-            name.append(Component.literal(cleanPlayer).withStyle(ChatFormatting.AQUA));
-        }
-        if (cleanComment != null) {
-            name.append(Component.literal(cleanPlayer == null ? "++" : "+").withStyle(ChatFormatting.GRAY));
-            name.append(Component.literal(cleanComment).withStyle(ChatFormatting.GOLD));
-        }
-        return name;
     }
 
     /** Normalizes optional user text for safe and stable filename storage. */

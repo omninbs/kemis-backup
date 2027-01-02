@@ -7,7 +7,6 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
 
 import com.kemis.backup.Utilities;
 import com.kemis.backup.core.store.SnapshotStore.SnapshotMetadata;
@@ -23,7 +22,7 @@ public final class FileSuggestionProvider implements SuggestionProvider<CommandS
     private static final FileSuggestionProvider INSTANCE = new FileSuggestionProvider();
     private static final SuggestionProvider<CommandSourceStack> ADAPTED = adapt();
 
-    public static SuggestionProvider<CommandSourceStack> Instance() { return ADAPTED; }
+    public static SuggestionProvider<CommandSourceStack> instance() { return ADAPTED; }
 
     @Override
     public CompletableFuture<Suggestions> getSuggestions(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
@@ -81,22 +80,12 @@ public final class FileSuggestionProvider implements SuggestionProvider<CommandS
     }
 
     private static CompletableFuture<Suggestions> suggestServer(CommandContext<?> ctx, SuggestionsBuilder builder) {
-        try {
-            Object source = ctx.getSource();
-            MinecraftServer server = (MinecraftServer) source.getClass().getMethod("server").invoke(source);
-            return suggestServer(server, ctx, builder);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Could not read Kemi suggestion context", e);
-        }
+        CommandSourceStack source = (CommandSourceStack) ctx.getSource();
+        return suggest(source.getServer(), source.isPlayer(), builder);
     }
 
     private static CompletableFuture<Suggestions> suggestServer(MinecraftServer server, CommandContext<?> ctx, SuggestionsBuilder builder) {
-        try {
-            Object source = ctx.getSource();
-            boolean sentByPlayer = source.getClass().getMethod("entity").invoke(source) instanceof ServerPlayer;
-            return suggest(server, sentByPlayer, builder);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Could not read Kemi suggestion context", e);
-        }
+        CommandSourceStack source = (CommandSourceStack) ctx.getSource();
+        return suggest(server, source.isPlayer(), builder);
     }
 }

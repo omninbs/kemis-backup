@@ -45,10 +45,17 @@ public final class CommandAccess {
     private static boolean canRun(CommandSourceStack ctx) {
         try {
             var player = ctx.isPlayer() ? ctx.getPlayer() : null;
+//? if >=1.21.9 {
             if (player != null && ctx.getServer().isSingleplayerOwner(
                     new net.minecraft.server.players.NameAndId(player.getUUID(), player.getScoreboardName()))) {
                 return true;
             }
+//?} else {
+            /*if (player != null && ctx.getServer().isSingleplayerOwner(
+                    new com.mojang.authlib.GameProfile(player.getUUID(), player.getScoreboardName()))) {
+                return true;
+            }
+            *///?}
             var cfg = KemiConfigStore.INSTANCE.get();
             return canPlayerRun(cfg.permissionLevel, ctx)
                     || player != null && cfg.isWhitelisted(player.getUUID());
@@ -62,35 +69,16 @@ public final class CommandAccess {
 
     private static boolean canPlayerRun(int level, CommandSourceStack source) {
         if (level == 0) return true;
-        try {
-            var permissions = Class.forName("net.minecraft.server.permissions.Permissions");
-            var permission = switch (level) {
-                case 1 -> permissions.getField("COMMANDS_MODERATOR").get(null);
-                case 2 -> permissions.getField("COMMANDS_GAMEMASTER").get(null);
-                case 3 -> permissions.getField("COMMANDS_ADMIN").get(null);
-                default -> permissions.getField("COMMANDS_OWNER").get(null);
-            };
-            var permissionSet = source.getClass().getMethod("permissions").invoke(source);
-            var hasPermission = java.util.Arrays.stream(permissionSet.getClass().getMethods())
-                    .filter(method -> method.getName().equals("hasPermission"))
-                    .filter(method -> method.getParameterCount() == 1)
-                    .filter(method -> method.getParameterTypes()[0].isInstance(permission))
-                    .findFirst().orElseThrow();
-            return (boolean) hasPermission.invoke(permissionSet, permission);
-        } catch (ClassNotFoundException | NoSuchMethodException e) {
-            try {
-                var legacyMethod = java.util.Arrays.stream(source.getClass().getMethods())
-                        .filter(method -> method.getName().equals("hasPermission"))
-                        .filter(method -> method.getParameterCount() == 1)
-                        .filter(method -> method.getParameterTypes()[0] == int.class)
-                        .filter(method -> method.getReturnType() == boolean.class)
-                        .findFirst().orElseThrow();
-                return (boolean) legacyMethod.invoke(source, level);
-            } catch (ReflectiveOperationException legacyError) {
-                throw new IllegalStateException("Could not evaluate command permission", legacyError);
-            }
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Could not evaluate command permission", e);
-        }
+//? if >=1.21.11 {
+        var permission = switch (level) {
+            case 1 -> net.minecraft.server.permissions.Permissions.COMMANDS_MODERATOR;
+            case 2 -> net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER;
+            case 3 -> net.minecraft.server.permissions.Permissions.COMMANDS_ADMIN;
+            default -> net.minecraft.server.permissions.Permissions.COMMANDS_OWNER;
+        };
+        return source.permissions().hasPermission(permission);
+//?} else {
+        /*return source.hasPermission(level);
+        *///?}
     }
 }

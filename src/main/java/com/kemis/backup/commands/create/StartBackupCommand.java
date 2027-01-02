@@ -15,7 +15,7 @@ import com.kemis.backup.core.restore.PendingRestoreFailure;
 import org.jetbrains.annotations.Nullable;
 
 public class StartBackupCommand {
-    private final static KemiLogger log = new KemiLogger();
+    private static final KemiLogger log = new KemiLogger();
 
     public static LiteralArgumentBuilder<CommandSourceStack> register() {
         return attachDefault(Commands.literal("start")

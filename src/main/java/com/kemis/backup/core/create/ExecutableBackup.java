@@ -24,8 +24,8 @@ public record ExecutableBackup(MinecraftServer server,
         return new ExecutableBackup(source.getServer(), source, comment, LocalDateTime.now());
     }
 
-    private final static KemiLogger log = new KemiLogger();
-    private final static KemiConfigStore config = KemiConfigStore.INSTANCE;
+    private static final KemiLogger log = new KemiLogger();
+    private static final KemiConfigStore config = KemiConfigStore.INSTANCE;
 
     private String playerName() {
         return source.isPlayer() ? source.getTextName() : null;

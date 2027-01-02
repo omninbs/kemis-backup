@@ -10,10 +10,9 @@ import java.nio.file.attribute.BasicFileAttributes;
 /** Provides server paths, archive path validation, and filesystem operations shared by backup flows. */
 public final class Utilities {
     private Utilities() {}
-    /** Returns the server directory across Minecraft versions exposing Path or File. */
+    /** Returns the server directory. */
     public static Path getServerDirectory(MinecraftServer server) {
-        Object directory = server.getServerDirectory();
-        return directory instanceof Path path ? path : ((java.io.File) directory).toPath();
+        return server.getServerDirectory();
     }
 
     /** Returns the active world directory name used as the snapshot namespace. */
@@ -107,15 +106,10 @@ public final class Utilities {
         return resolved;
     }
 
-    /** Resolves and creates the configured snapshot root for a server session. */
-    public static Path getBackupRootPath(MinecraftServer server) {
-        return getBackupRootPath(KemiConfigStore.INSTANCE.get(), getServerDirectory(server));
-    }
-
     /** Resolves and creates the configured snapshot root relative to the game directory. */
-    private static Path getBackupRootPath(KemiConfig config, Path serverDir) {
-        Path path = Path.of(config.path);
-        Path basePath = path.isAbsolute() ? path.normalize() : findGameRoot(serverDir).resolve(path).normalize();
+    public static Path getBackupRootPath(MinecraftServer server) {
+        Path path = Path.of(KemiConfigStore.INSTANCE.get().path);
+        Path basePath = path.isAbsolute() ? path.normalize() : findGameRoot(getServerDirectory(server)).resolve(path).normalize();
         try {
             Files.createDirectories(basePath);
         } catch (IOException e) {

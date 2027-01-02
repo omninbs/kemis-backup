@@ -10,6 +10,7 @@ import com.kemis.backup.core.restore.PendingRestoreFailure;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.commands.Commands;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +35,7 @@ public class KemiBackup implements ModInitializer {
             LOGGER.info("[{}] SERVER_STOPPED - backup queue closed", MOD_NAME);
         });
 
-        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             var player = handler.player;
             PendingRestoreFailure.reportTo(server, player);
             var cfg = KemiConfigStore.INSTANCE.get();

@@ -52,7 +52,6 @@ public class KemiConfigStore {
 
     /** Normalizes and atomically saves the current configuration. */
     public synchronized void save() {
-        if (config == null) config = new KemiConfig();
         config.normalize();
         if (configFile == null) configFile = FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE);
         try {

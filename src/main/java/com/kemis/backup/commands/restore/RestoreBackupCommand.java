@@ -2,7 +2,7 @@ package com.kemis.backup.commands.restore;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 
 import com.kemis.backup.KemiLogger;
@@ -16,17 +16,17 @@ import com.kemis.backup.core.restore.RestoreHelper;
 
 
 public class RestoreBackupCommand {
-    private final static KemiLogger log = new KemiLogger();
+    private static final KemiLogger log = new KemiLogger();
 
-    public static LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> register() {
+    public static LiteralArgumentBuilder<CommandSourceStack> register() {
         return Commands.literal("restore")
                 .then(Commands.argument("file", StringArguments.string())
-                        .suggests(FileSuggestionProvider.Instance())
+                        .suggests(FileSuggestionProvider.instance())
                         .executes(ctx -> execute(StringArgumentType.getString(ctx, "file"), ctx.getSource())))
                 .executes(ctx -> execute("latest", ctx.getSource()));
     }
 
-    private static int execute(String file, net.minecraft.commands.CommandSourceStack source) throws CommandSyntaxException {
+    private static int execute(String file, CommandSourceStack source) {
         SnapshotSelector.Result selection = RestoreHelper.findSnapshot(file, source.getServer());
         if (!SnapshotSelection.isFound(source, selection)) return 0;
 

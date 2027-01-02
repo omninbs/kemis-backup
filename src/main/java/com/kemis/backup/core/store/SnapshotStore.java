@@ -7,7 +7,6 @@ import com.kemis.backup.AtomicFiles;
 import com.kemis.backup.KemiBackup;
 import com.kemis.backup.core.BackupFileName;
 import com.kemis.backup.Utilities;
-import net.minecraft.network.chat.Component;
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
 
@@ -56,9 +55,6 @@ public final class SnapshotStore {
     public record SnapshotMetadata(Path path, String world, BackupFileName.Parts name) {
         /** Returns the selector accepted by management commands. */
         public String selector() { return BackupFileName.selector(path.getFileName().toString()); }
-
-        /** Returns the formatted name shown in command output. */
-        public Component component() { return name.component(); }
     }
 
     /** Holds a validated manifest and the hash calculated from its ordered file entries. */
